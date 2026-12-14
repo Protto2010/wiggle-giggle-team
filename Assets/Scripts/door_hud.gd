@@ -6,6 +6,7 @@ extends CanvasLayer
 
 const MARGIN := 70.0
 const SIZE := 34.0
+const TOP_EXTRA := 80.0
 
 var _canvas: Control
 
@@ -29,7 +30,8 @@ func _draw_arrows() -> void:
 	var view := get_viewport().get_visible_rect()
 	var to_screen := get_viewport().get_canvas_transform()
 	var inner := view.grow(-MARGIN)
-	var centre := view.get_center()
+	inner = inner.grow_individual(0, -TOP_EXTRA, 0, 0)   # keep clear of the hearts in the top-left
+	var centre := inner.get_center()
 	var pulse := 0.75 + 0.25 * sin(Time.get_ticks_msec() / 150.0)
 	for door in get_tree().get_nodes_in_group("door_marker"):
 		if not door.is_visible_in_tree() or not door.has_method("wants_indicator") or not door.wants_indicator():
