@@ -19,6 +19,8 @@ var Pinstate = preload("res://Assets/Animations/Pin.tres")
 var has_torso= false
 var is_pin = false
 var THROW_SPEED= 2000
+var THROW_MOMENTUM := 1.0       # how much of the player's own velocity the torso keeps when thrown (0 = none, 1 = all)
+var MAX_THROW_SPEED := 3200.0   # cap so a throw from full pin speed doesn't fly across the whole map
 var cantpickup = 0
 var boost_time = 0
 const ANIM_MIN_SCALE := 0.5
@@ -216,7 +218,10 @@ func throw_torso(direction):
 	if Torsohead == null:   # a scene with no torso to throw: keep it
 		return
 	Torsohead.global_position = Head.global_position
-	Torsohead.VELOCITY = direction * THROW_SPEED
+	# throw speed + the speed we were already moving with, so running forward throws further
+	# and running sideways curves the throw that way
+	var throw_velocity: Vector2 = direction.normalized() * THROW_SPEED + velocity * THROW_MOMENTUM
+	Torsohead.VELOCITY = throw_velocity.limit_length(MAX_THROW_SPEED)
 	Torsohead.visible = true
 	has_torso = false
 	_save_parts()
