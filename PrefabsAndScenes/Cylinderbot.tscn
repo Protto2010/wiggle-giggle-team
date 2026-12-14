@@ -47,7 +47,7 @@ animations = [{
 }]
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_in8ux"]
-size = Vector2(41.7, 104.4)
+size = Vector2(83.4, 208.8)
 
 [node name="Cylinderbot" type="CharacterBody2D" unique_id=1960158735]
 script = ExtResource("1_ra8rv")
@@ -57,7 +57,7 @@ hurt_by_torso = true
 
 [node name="AnimatedSprite2D" type="AnimatedSprite2D" parent="." unique_id=686516634]
 z_index = 1
-scale = Vector2(0.35, 0.35)
+scale = Vector2(0.7, 0.7)
 sprite_frames = SubResource("SpriteFrames_bot")
 animation = &"walk"
 autoplay = "walk"
