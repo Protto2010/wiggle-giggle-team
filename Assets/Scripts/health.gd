@@ -94,8 +94,31 @@ func _leave(scene: String) -> void:
 	preload("res://Assets/Scripts/Charmovement.gd").new_run()
 	get_tree().change_scene_to_file(scene)
 
-func heal():
-	current_health = min(max_health, current_health + 1)
+var _pop_tween: Tween
+
+## Heart picked up at full health: the health bar pops (grows, flashes and shakes)
+## so you can see it couldn't be taken.
+func pop_full() -> void:
+	var bar: Control = $HBoxContainer
+	if _pop_tween and _pop_tween.is_valid():
+		_pop_tween.kill()
+	bar.pivot_offset = Vector2(0.0, bar.size.y / 2.0)   # grow from the left edge, so the left hearts stay on screen
+	bar.scale = Vector2.ONE
+	bar.rotation = 0.0
+	bar.modulate = Color.WHITE
+	_pop_tween = create_tween()
+	_pop_tween.set_parallel(true)
+	_pop_tween.tween_property(bar, "scale", Vector2(1.25, 1.25), 0.09).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_pop_tween.tween_property(bar, "modulate", Color(1.6, 1.6, 1.6), 0.09)
+	_pop_tween.chain().tween_property(bar, "rotation", deg_to_rad(4), 0.05)
+	_pop_tween.chain().tween_property(bar, "rotation", deg_to_rad(-4), 0.07)
+	_pop_tween.chain().tween_property(bar, "rotation", 0.0, 0.05)
+	_pop_tween.set_parallel(true)
+	_pop_tween.tween_property(bar, "scale", Vector2.ONE, 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN_OUT)
+	_pop_tween.tween_property(bar, "modulate", Color.WHITE, 0.18)
+
+func heal(amount: int = 1) -> void:
+	current_health = min(max_health, current_health + amount)
 	carried_health = current_health
 	update_hearts()
 

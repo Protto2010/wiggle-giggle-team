@@ -39,6 +39,8 @@ const SCENE_DOOR := preload("res://PrefabsAndScenes/SceneDoor.tscn")
 const SceneDoorScript := preload("res://Assets/Scripts/scene_door.gd")
 const RoomDoor := preload("res://Assets/Scripts/room_door.gd")
 const EnemySpawner := preload("res://Assets/Scripts/enemyspawner.gd")
+const HeartPickup := preload("res://Assets/Scripts/heart_pickup.gd")
+const HEARTS_PER_ROOM := Vector2i(1, 2)   # each new room gets this many hearts (min, max)
 
 
 class Room:
@@ -613,7 +615,9 @@ func use_door(door: Area2D) -> void:
 	_cooldown = TELEPORT_COOLDOWN
 	var at: Vector2 = target.global_position - target.normal * _tile_size(other) * 2.5
 	_bring_torso(other, at)
-	_enter_room(other, at)
+	# hearts only in rooms you walk into through a green door (side rooms),
+	# not through a gold one (the way to the exit)
+	_enter_room(other, at, not door.toward_exit)
 
 
 ## A torso left lying on the floor comes along to the next room. Log bots only
@@ -627,7 +631,7 @@ func _bring_torso(r: Room, at: Vector2) -> void:
 	torso.set("VELOCITY", Vector2.ZERO)
 
 
-func _enter_room(r: Room, at: Vector2) -> void:
+func _enter_room(r: Room, at: Vector2, with_hearts := false) -> void:
 	current = r
 	var player := _player()
 	if player:
@@ -655,6 +659,8 @@ func _enter_room(r: Room, at: Vector2) -> void:
 			cam.reset_smoothing()
 	if not r.visited:
 		r.visited = true
+		if with_hearts:
+			_spawn_hearts(r)
 		if not r.cleared:
 			_spawn_enemies(r)
 	_update_doors(r)
@@ -687,6 +693,21 @@ func _spawn_enemies(r: Room) -> void:
 			r.alive += 1
 			enemy.tree_exited.connect(_on_enemy_gone.bind(r))
 	r.cleared = r.alive == 0
+
+
+## 1-2 hearts in random cells of a room the first time you walk in (through a green door).
+func _spawn_hearts(r: Room) -> void:
+	var count := randi_range(HEARTS_PER_ROOM.x, HEARTS_PER_ROOM.y)
+	for i in count:
+		var c: Vector2i = r.cells.pick_random()
+		var p := free_point(r, cell_centre(r, c), CELL * 0.35)
+		if p == Vector2.INF:
+			continue
+		var heart := Area2D.new()
+		heart.set_script(HeartPickup)
+		heart.name = "Heart"
+		add_child(heart)   # not r.node: flipped rooms are mirrored (scale -1), which turned the heart upside down
+		heart.global_position = p
 
 
 func _on_enemy_gone(r: Room) -> void:

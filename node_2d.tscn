@@ -1,10 +1,10 @@
-[gd_scene format=4 uid="uid://b7jqxef6ro4g"]
+[gd_scene format=4 uid="uid://b5myhbv8ntedf"]
 
 [ext_resource type="Texture2D" uid="uid://xfhxpm4s3kig" path="res://Assets/Sprites/Floor/Ekran Resmi 2026-12-10 19.23.11.png" id="1_0hol4"]
 [ext_resource type="Script" uid="uid://cim1jfbhmm05x" path="res://Assets/Scripts/Charmovement.gd" id="1_epypp"]
 [ext_resource type="SpriteFrames" uid="uid://bxr7rkhqyx337" path="res://Assets/Animations/Wiggle-idle.tres" id="2_0e48y"]
 [ext_resource type="Script" uid="uid://d168nledjikox" path="res://Assets/Scripts/Shieldbot.gd" id="3_hqns4"]
-[ext_resource type="Script" uid="uid://cafu383d6e6je" path="res://Assets/Scripts/Spideybot.gd" id="4_0hol4"]
+[ext_resource type="Script" uid="uid://xv1esl2gub5b" path="res://Assets/Scripts/Spideybot.gd" id="4_0hol4"]
 [ext_resource type="Texture2D" uid="uid://cjrhvo7va043n" path="res://Assets/Sprites/Wall/frame_00000-2.png" id="6_d21ai"]
 [ext_resource type="Texture2D" uid="uid://cpr7qwt44i87s" path="res://Assets/Sprites/Wall/frame_00001.png" id="7_rj586"]
 [ext_resource type="Script" uid="uid://cyavpsohh0pse" path="res://Assets/Scripts/Cylinderbot.gd" id="7_x0ka3"]
