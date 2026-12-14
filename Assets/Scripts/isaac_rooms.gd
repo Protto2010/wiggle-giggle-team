@@ -54,6 +54,7 @@ class Room:
 	var visited := false
 	var cleared := false
 	var alive := 0                    # enemies still alive in this room
+	var walk := {}                    # tile cells you can walk to from the doors (see _build_walk)
 
 	## Free edges: [cell, dir] where the cell has no neighbour of its own.
 	func slots() -> Array:
@@ -127,15 +128,53 @@ func _place(r: Room, anchor: Vector2i) -> void:
 	r.anchor = anchor
 	for c in r.cells:
 		grid[anchor + c] = r
-	r.node = r.scene.instantiate()
-	r.node.scale = Vector2(r.flip)
-	# the first cell's centre lands on (index * ROOM_SPACING, 0); the start room's is (0, 0)
-	r.node.position = Vector2(rooms.size() * ROOM_SPACING, 0) - Vector2(r.flip) * r.origin
-	rooms.append(r)
-	add_child(r.node)
+	rooms.append(r)   # the scene itself is loaded once the layout is final (_spawn_rooms)
 
 
+func _spawn_rooms() -> void:
+	for i in rooms.size():
+		var r := rooms[i]
+		r.node = r.scene.instantiate()
+		r.node.scale = Vector2(r.flip)
+		# the first cell's centre lands on (index * ROOM_SPACING, 0); the start room's is (0, 0)
+		r.node.position = Vector2(i * ROOM_SPACING, 0) - Vector2(r.flip) * r.origin
+		add_child(r.node)
+
+
+## Lays out the floor a few times and keeps the best try: every room with at
+## least MIN_DOORS doors, and as few rooms as possible whose two doors lead to
+## the same neighbour.
 func _generate() -> void:
+	var best_score := INF
+	var best_seed := 0
+	for attempt in 20:
+		var seed_ := randi()
+		seed(seed_)
+		var joins := _layout()
+		var score := 0.0
+		for r in rooms:
+			var n := _door_count(joins, r)
+			if n < MIN_DOORS:
+				score += 100.0
+			elif r.links.size() < MIN_DOORS:
+				score += 1.0
+		if score < best_score:
+			best_score = score
+			best_seed = seed_
+		_clear_layout()
+		if score == 0.0:
+			break
+	seed(best_seed)
+	_joins = _layout()   # doors are cut once the rooms are in the tree
+	randomize()
+	_spawn_rooms()
+
+func _clear_layout() -> void:
+	rooms.clear()
+	grid.clear()
+
+
+func _layout() -> Array:
 	start_room = _make_room(ROOM_SCENES.pick_random(), FLIPS.pick_random())
 	_place(start_room, Vector2i.ZERO)
 	var joins := []   # [room_a, slot_a, room_b, slot_b]
@@ -172,7 +211,46 @@ func _generate() -> void:
 					break
 			if placed:
 				break
-	_joins = joins   # doors are cut once the rooms are in the tree
+	_add_loops(joins)
+	return joins
+
+
+## Every room gets at least MIN_DOORS doors. The layout above is a tree, so end
+## rooms have only one; give them extra joins to rooms they already touch on the
+## grid, a room they aren't joined to yet first, then a second door to one they are.
+const MIN_DOORS := 2
+
+func _add_loops(joins: Array) -> void:
+	for room in rooms:
+		var have := _door_count(joins, room)
+		if have >= MIN_DOORS:
+			continue
+		var fresh := []   # [slot, other room, other's slot]
+		var again := []
+		for s in room.slots():
+			var other: Room = grid.get(room.anchor + s[0] + s[1])
+			if other == null or other == room:
+				continue
+			var os := [room.anchor + s[0] + s[1] - other.anchor, -s[1]]
+			(again if room.links.has(other) else fresh).append([s, other, os])
+		fresh.shuffle()
+		again.shuffle()
+		for c in fresh + again:
+			if have >= MIN_DOORS:
+				break
+			if _slot_used(joins, room, c[0]) or _slot_used(joins, c[1], c[2]):
+				continue
+			joins.append([room, c[0], c[1], c[2]])
+			if not room.links.has(c[1]):
+				room.links.append(c[1])
+				c[1].links.append(room)
+			have += 1
+
+func _door_count(joins: Array, room: Room) -> int:
+	return joins.filter(func(j): return j[0] == room or j[2] == room).size()
+
+func _slot_used(joins: Array, room: Room, slot: Array) -> bool:
+	return joins.any(func(j): return (j[0] == room and j[1] == slot) or (j[2] == room and j[3] == slot))
 
 var _joins := []
 
@@ -288,6 +366,9 @@ func _build_room(r: Room) -> void:
 	# 3. walls you can bump into (the tileset has no collision of its own)
 	_add_tile_collision(r)
 
+	# 3b. which floor you can actually reach, so nothing gets put behind boxes or walls
+	_build_walk(r)
+
 	# 4. one enemy spawner per cell, somewhere free near the cell's middle
 	for c in r.cells:
 		var p := free_point(r, cell_centre(r, c), CELL * 0.3)
@@ -318,6 +399,22 @@ func _cut_door(r: Room, slot: Array, e: Dictionary) -> Area2D:
 	tm.set_cells_terrain_connect(cells, WALL_TERRAIN_SET, -1)
 	for c in cells:   # anything the terrain pass left behind
 		tm.erase_cell(c)
+
+	# clear a walkway from the doorway into the room: the wall's inner layer (and the
+	# edge tiles the cut leaves behind), boxes or a pit right in front of the door
+	# would otherwise block it. Reaches past where you arrive (2.5 tiles in).
+	var path: Array[Vector2i] = []
+	var depth := ts * 1.5
+	while depth <= ts * 4.5:
+		w = -DOOR_WIDTH / 2.0
+		while w <= DOOR_WIDTH / 2.0:
+			var cell := tm.local_to_map(tm.to_local(g + a * (t + w) + n * (e.wall - depth)))
+			if not _is_floor_cell(tm, cell) and not path.has(cell):
+				path.append(cell)
+			w += ts / 2.0
+		depth += ts / 2.0
+	for c in path:
+		tm.set_cell(c, 0, FLOOR_TILE)
 
 	var door := Area2D.new()
 	door.set_script(RoomDoor)
@@ -365,8 +462,15 @@ func _add_tile_collision(r: Room) -> void:
 			col.global_rotation = 0.0
 
 
-## A spot near `centre` with no wall or obstacle within a tile. INF if none found.
+## A spot near `centre` with no wall or obstacle within a tile, that you can walk to
+## from the doors. Once the room is built it always finds one (INF only before that).
 func free_point(r: Room, centre: Vector2, spread: Vector2) -> Vector2:
+	var p := _free_point_raw(r, centre, spread)
+	if r.walk.is_empty():
+		return p
+	return _snap(r, p if p != Vector2.INF else centre)
+
+func _free_point_raw(r: Room, centre: Vector2, spread: Vector2) -> Vector2:
 	var ts := _tile_size(r)
 	for i in 40:
 		var p := centre + Vector2(randf_range(-spread.x, spread.x), randf_range(-spread.y, spread.y)) * (0.0 if i == 0 else 1.0)
@@ -378,6 +482,64 @@ func free_point(r: Room, centre: Vector2, spread: Vector2) -> Vector2:
 		if ok:
 			return p
 	return Vector2.INF
+
+
+## Flood fill over floor tiles from every door's arrival spot (or the room's first
+## cell when it has no doors): r.walk = the cells you can get to.
+func _build_walk(r: Room) -> void:
+	var tm := _tm(r)
+	var starts: Array[Vector2i] = []
+	for d in r.doors:
+		starts.append(tm.local_to_map(tm.to_local(d.global_position - d.normal * _tile_size(r) * 2.5)))
+	if starts.is_empty():
+		starts.append(_nearest_floor(tm, tm.local_to_map(tm.to_local(cell_centre(r, Vector2i.ZERO)))))
+	var seen := {}
+	var queue: Array[Vector2i] = []
+	for c in starts:
+		if _is_floor_cell(tm, c) and not seen.has(c):
+			seen[c] = true
+			queue.append(c)
+	while not queue.is_empty():
+		var c: Vector2i = queue.pop_back()
+		for d in DIRS:
+			if not seen.has(c + d) and _is_floor_cell(tm, c + d):
+				seen[c + d] = true
+				queue.append(c + d)
+	r.walk = seen
+
+func _nearest_floor(tm: TileMapLayer, from: Vector2i) -> Vector2i:
+	var best := from
+	var best_d := INF
+	for c in tm.get_used_cells():
+		if _is_floor_cell(tm, c) and Vector2(c - from).length_squared() < best_d:
+			best_d = Vector2(c - from).length_squared()
+			best = c
+	return best
+
+## The point itself if it's on reachable floor with room around it, otherwise the
+## middle of the nearest reachable tile that has reachable floor on all four sides.
+func _snap(r: Room, p: Vector2) -> Vector2:
+	var tm := _tm(r)
+	var at := tm.local_to_map(tm.to_local(p))
+	if _roomy(r, at):
+		return p
+	var best := Vector2.INF
+	var best_d := INF
+	for c in r.walk:
+		if _roomy(r, c):
+			var q := tm.to_global(tm.map_to_local(c))
+			if q.distance_squared_to(p) < best_d:
+				best_d = q.distance_squared_to(p)
+				best = q
+	return best if best != Vector2.INF else p
+
+func _roomy(r: Room, c: Vector2i) -> bool:
+	if not r.walk.has(c):
+		return false
+	for d in DIRS:
+		if not r.walk.has(c + d):
+			return false
+	return true
 
 
 ## Global rectangle around everything in the room (walls included).
@@ -413,6 +575,23 @@ func _add_exit() -> void:
 	var p := free_point(exit_room, cell_centre(exit_room, exit_room.cells.pick_random()), CELL * 0.25)
 	door.global_position = p if p != Vector2.INF else cell_centre(exit_room, Vector2i.ZERO)
 	door.global_scale = Vector2.ONE
+	_mark_way_to(exit_room)
+
+
+## Gold doors: in every room, the door(s) one step closer to `goal` (by door count).
+func _mark_way_to(goal: Room) -> void:
+	var steps := {goal: 0}
+	var queue: Array[Room] = [goal]
+	while not queue.is_empty():
+		var room: Room = queue.pop_front()
+		for other: Room in room.links:
+			if not steps.has(other):
+				steps[other] = steps[room] + 1
+				queue.append(other)
+	for room in rooms:
+		for d in room.doors:
+			var other: Room = d.get_meta("join")[0]
+			d.toward_exit = steps.has(room) and steps.has(other) and steps[other] < steps[room]
 
 
 func _player() -> Node2D:

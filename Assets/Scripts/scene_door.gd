@@ -7,7 +7,7 @@ extends Area2D
 
 var player: Node2D = null
 const EXIT_COLOR := Color(1.0, 0.82, 0.2)
-var _marker: Polygon2D   # bouncing gold arrow above the door
+var _marker: Polygon2D   # gold arrow above the door
 var _prompt: Label       # "SPACE" hint while you stand on it
 
 # Human-readable name for a scene, used in the console messages.
@@ -66,8 +66,7 @@ func _on_body_exited(body: Node2D) -> void:
 		player = null
 
 func _process(_delta: float) -> void:
-	var t := Time.get_ticks_msec() / 1000.0
-	_marker.global_position = global_position + Vector2(0, -170 - sin(t * 4.0) * 20.0)
+	_marker.global_position = global_position + Vector2(0, -170)
 	_prompt.visible = player != null
 	_prompt.global_position = global_position + Vector2(-_prompt.size.x / 2.0, 110)
 	if player and target_scene != "" and Input.is_action_just_pressed(action):

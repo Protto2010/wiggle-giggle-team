@@ -88,7 +88,7 @@ func _build() -> void:
 			_resume = btn
 
 	var help := Label.new()
-	help.text = "WASD move  ·  hold SPACE dash  ·  release SPACE throw torso\nGreen arrows = open doors  ·  red bar = beat the bots first  ·  gold = way down\nP / Esc resume"
+	help.text = "WASD move  ·  hold SPACE dash  ·  release SPACE throw torso\nGreen = open door  ·  red bar = beat the bots first  ·  gold = follow it to the boss\nP / Esc resume"
 	help.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	help.add_theme_font_size_override("font_size", 24)
 	help.add_theme_color_override("font_color", Color(1, 1, 1, 0.8))
